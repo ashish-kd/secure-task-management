@@ -1,0 +1,184 @@
+<div class="dashboard-container">
+  <app-keyboard-shortcuts-guide></app-keyboard-shortcuts-guide>
+  <header>
+    <h1>Task Management Dashboard</h1>
+    <div class="user-info">
+      <span class="user-name">{{ currentUser?.firstName }} {{ currentUser?.lastName }}</span>
+      <div class="user-controls">
+        <button (click)="showKeyboardShortcuts()" class="btn-shortcuts" title="Keyboard Shortcuts (?)">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
+            <path d="M6 8h.01"></path>
+            <path d="M10 8h.01"></path>
+            <path d="M14 8h.01"></path>
+            <path d="M18 8h.01"></path>
+            <path d="M8 12h.01"></path>
+            <path d="M12 12h.01"></path>
+            <path d="M16 12h.01"></path>
+            <path d="M7 16h10"></path>
+          </svg>
+        </button>
+        <app-theme-toggle></app-theme-toggle>
+        <button (click)="logout()" class="btn-logout">Logout</button>
+      </div>
+    </div>
+  </header>
+  
+  <main>
+    <div class="dashboard-grid">
+      <div class="task-list">
+        <div class="section-header">
+          <h2>My Tasks</h2>
+          <button *ngIf="canCreateTask" (click)="showAddTaskForm = true" class="btn-add">
+            Add Task
+          </button>
+        </div>
+        
+        <div class="filters">
+          <button 
+            [class.active]="(currentFilter$ | async) === 'all'" 
+            (click)="filterTasks('all')"
+          >
+            All
+          </button>
+          <button 
+            [class.active]="(currentFilter$ | async) === 'work'" 
+            (click)="filterTasks('work')"
+          >
+            Work
+          </button>
+          <button 
+            [class.active]="(currentFilter$ | async) === 'personal'" 
+            (click)="filterTasks('personal')"
+          >
+            Personal
+          </button>
+        </div>
+        
+        <div *ngIf="isLoading$ | async" class="loading">Loading tasks...</div>
+        
+        <div *ngIf="(isLoading$ | async) === false && (filteredTasks$ | async)?.length === 0" class="empty-state">
+          No tasks found. Add a new task to get started.
+        </div>
+        
+        <div cdkDropList (cdkDropListDropped)="drop($event)" class="task-list-container" *ngIf="(filteredTasks$ | async)?.length">
+          <div class="task-item" *ngFor="let task of filteredTasks$ | async" 
+               [class.selected]="(selectedTask$ | async)?.id === task.id" 
+               (click)="selectTask(task)"
+               cdkDrag
+               [cdkDragDisabled]="showAddTaskForm">
+            <div class="task-drag-handle" cdkDragHandle>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M8 6H16M8 12H16M8 18H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="task-header">
+              <h3>{{ task.title }}</h3>
+              <div class="task-status" [class]="task.status">{{ task.status }}</div>
+            </div>
+            <div class="task-category">{{ task.category }}</div>
+            <div class="task-due-date" *ngIf="task.dueDate">
+              Due: {{ task.dueDate | date:'mediumDate' }}
+            </div>
+            <div class="task-drag-placeholder" *cdkDragPlaceholder></div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="task-detail">
+        <!-- Task Chart Component -->
+        <app-task-chart [tasks]="(tasks$ | async) || []" *ngIf="(isLoading$ | async) === false && (tasks$ | async)?.length"></app-task-chart>
+        
+        <div *ngIf="!(selectedTask$ | async) && !showAddTaskForm" class="empty-state">
+          Select a task to view details or add a new task.
+        </div>
+        
+        <div *ngIf="(selectedTask$ | async) && !showAddTaskForm" class="task-detail-content">
+          <div class="detail-header">
+            <h2>{{ (selectedTask$ | async)?.title }}</h2>
+            <div class="task-actions">
+              <button *ngIf="canUpdateTask" (click)="editTask()" class="btn-edit">Edit</button>
+              <button *ngIf="canDeleteTask" (click)="deleteTask()" class="btn-delete">Delete</button>
+            </div>
+          </div>
+          
+          <div class="detail-status" [class]="(selectedTask$ | async)?.status">{{ (selectedTask$ | async)?.status }}</div>
+          <div class="detail-category">Category: {{ (selectedTask$ | async)?.category }}</div>
+          
+          <div class="detail-dates">
+            <div *ngIf="(selectedTask$ | async)?.dueDate">Due: {{ (selectedTask$ | async)?.dueDate | date:'medium' }}</div>
+            <div>Created: {{ (selectedTask$ | async)?.createdAt | date:'medium' }}</div>
+            <div>Updated: {{ (selectedTask$ | async)?.updatedAt | date:'medium' }}</div>
+          </div>
+          
+          <div class="detail-description">
+            <h3>Description</h3>
+            <p>{{ (selectedTask$ | async)?.description }}</p>
+          </div>
+          
+          <div class="detail-assignment">
+            <h3>Assignment</h3>
+            <p *ngIf="(selectedTask$ | async)?.assignedTo">
+              Assigned to: {{ (selectedTask$ | async)?.assignedTo?.firstName }} {{ (selectedTask$ | async)?.assignedTo?.lastName }}
+            </p>
+            <p *ngIf="!(selectedTask$ | async)?.assignedTo">Not assigned</p>
+          </div>
+        </div>
+        
+        <!-- Add/Edit Task Form -->
+        <div *ngIf="showAddTaskForm" class="task-form">
+          <h2>{{ editMode ? 'Edit Task' : 'Add New Task' }}</h2>
+          
+          <form [formGroup]="taskForm" (ngSubmit)="saveTask()">
+            <div class="form-field">
+              <label for="title">Title</label>
+              <input type="text" id="title" formControlName="title">
+              <div *ngIf="taskForm.get('title')?.invalid && taskForm.get('title')?.touched" class="error">
+                Title is required
+              </div>
+            </div>
+            
+            <div class="form-field">
+              <label for="description">Description</label>
+              <textarea id="description" formControlName="description" rows="4"></textarea>
+              <div *ngIf="taskForm.get('description')?.invalid && taskForm.get('description')?.touched" class="error">
+                Description is required
+              </div>
+            </div>
+            
+            <div class="form-row">
+              <div class="form-field">
+                <label for="status">Status</label>
+                <select id="status" formControlName="status">
+                  <option value="todo">To Do</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="done">Done</option>
+                </select>
+              </div>
+              
+              <div class="form-field">
+                <label for="category">Category</label>
+                <select id="category" formControlName="category">
+                  <option value="work">Work</option>
+                  <option value="personal">Personal</option>
+                </select>
+              </div>
+            </div>
+            
+            <div class="form-field">
+              <label for="dueDate">Due Date</label>
+              <input type="datetime-local" id="dueDate" formControlName="dueDate">
+            </div>
+            
+            <div class="form-actions">
+              <button type="button" (click)="cancelEdit()" class="btn-cancel">Cancel</button>
+              <button type="submit" [disabled]="taskForm.invalid" class="btn-save">
+                {{ editMode ? 'Update Task' : 'Add Task' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
